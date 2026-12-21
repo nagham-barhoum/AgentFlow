@@ -2,6 +2,7 @@ import { LucideIcon } from 'lucide-react';
 
 export interface Auth {
     user: User;
+    canCreateStaff: boolean;
 }
 
 export interface BreadcrumbItem {
@@ -37,4 +38,11 @@ export interface User {
     created_at: string;
     updated_at: string;
     [key: string]: unknown; // This allows for additional properties...
+}
+
+export interface Customer {
+    id: number;
+    name: string;
+    email: string | null;
+    phone: string | null;
 }

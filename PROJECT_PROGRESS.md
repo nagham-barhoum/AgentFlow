@@ -1,6 +1,6 @@
 # AI Business Assistant — Project Roadmap and Progress
 
-Last updated: 2026-12-18
+Last updated: 2026-12-21
 Timezone: Asia/Riyadh
 Project directory: D:\Work\ai agent\ai-business-assistant
 
@@ -250,6 +250,7 @@ These are time-specific observations. Recheck disk space or model details only i
 
 - The Laravel project was created at D:\Work\ai agent\ai-business-assistant.
 - The user reported that the project download and dependency installation are now complete.
+- The user confirmed the first successful push of the Laravel project to the [AgentFlow GitHub repository](https://github.com/nagham-barhoum/AgentFlow) on branch `main`.
 - Ollama is installed and a model download is in progress, according to the user's latest update.
 - The user wants to build the Laravel business foundation before integrating the LLM and Agent, while the Ollama model downloads.
 - The user prefers one step per message and will run commands and share their results.
@@ -260,6 +261,7 @@ These are time-specific observations. Recheck disk space or model details only i
 - Composer later extracted 103 packages, then reported that it could not write the Laravel Pint ZIP in vendor/composer due to Permission denied and tried a Git source clone.
 - The user subsequently reported that the full Laravel project was downloaded. Treat dependency setup as complete per that report. Runtime behavior and database connectivity have not yet been verified.
 - The Laravel scaffold contains composer.json, composer.lock, artisan, package.json, components.json, tsconfig.json, and a vendor directory.
+- Git setup: the local Laravel repository uses `origin` for AgentFlow. Initial Laravel commit `65aa755` was merged with the existing GitHub README commit before the push.
 - The selected setup was intended to use the official React starter kit, built-in Laravel authentication, MySQL, and PHPUnit. Verify actual installer selections only if they become relevant.
 - The original Section 10 put local Ollama and Python API verification before application creation. At the user's direction, the working sequence is revised to build the Laravel foundation first. Ollama setup continues in parallel. This is an intentional change to sequencing, not a change to the overall goal.
 
@@ -274,7 +276,7 @@ These are time-specific observations. Recheck disk space or model details only i
 
 - Confirmed by the user on 2026-12-18: the first release represents one business. Its employees share business records.
 - The first release does not need data isolation across multiple companies.
-- Exact role names and the permission matrix remain to be defined before implementation.
+- The user confirmed that Staff can cancel pending orders. The rest of the permission matrix is still a draft.
 
 ## Proposed first Laravel vertical slice
 
@@ -337,26 +339,53 @@ Completion signal: the data model and permission matrix are written down before 
 
 #### Stage 1 — Existing Laravel foundation and authorization
 
-- Keep the generated Laravel 12 auth and settings scaffold.
+- Review the generated Laravel 12 Auth and Settings flows as a separate task before the business modules. Refactor the existing flows to follow the Controller → Service → Model pattern where they contain business logic, with Form Requests for validation. Keep Inertia and session authentication for the browser.
+- Record the current behavior and run the existing authentication tests before the refactor. Use those tests to check login, logout, and password reset after the refactor. Review employee provisioning and public registration as explicit product decisions.
 - Add the approved role field and enforce role/action rules through middleware and policies as appropriate.
 - Confirm the chosen MySQL configuration and establish a clean test baseline.
 
 Completion signal: existing authentication tests still pass and staff/admin access is demonstrated by tests.
 
+##### Review of the existing Auth and Settings flows
+
+- The browser uses Laravel's web session guard and Inertia. The dashboard and settings require authentication. The users table currently has no role field.
+- Login validation, credential checking, and rate limiting were combined in LoginRequest. The login refactor moved credential checking and throttling to AuthService. LoginRequest validates credentials, and AuthenticatedSessionController handles session regeneration and redirects. The service uses the HTTP request for the client IP and Laravel's Lockout event. The limit remains five failed attempts per normalized email and IP, and successful sign-in clears the attempt counter. Remember-me and the logout flow retain their existing behavior.
+- Password recovery and password changes now use SendPasswordResetLinkRequest, ResetPasswordRequest, and UpdatePasswordRequest. PasswordService delegates notifications and reset tokens to Laravel's password broker, hashes new passwords, and rotates the remember token and dispatches PasswordReset on recovery. Controllers keep the existing response messages and redirects. Reset tokens must be strings, and changing a signed-in user's password still requires their current password.
+- ProfileUpdateRequest validates the profile fields. ProfileService saves the authenticated user's name and email and clears email_verified_at only when the email changes. ProfileController calls the service and redirects to the profile settings page.
+- Public registration has been removed. Both GET and POST /register return 404, and the login and welcome pages omit registration links. The user deferred changes to account self-deletion.
+- Email verification routes exist, but User does not implement MustVerifyEmail and the dashboard does not use verified middleware. Decide whether verified email is required once employee onboarding and mail delivery are defined.
+- The database and User model support Admin and Staff roles. The create-staff Gate protects both opening and submitting the employee creation form. Inertia shares the result of this Gate for the sidebar link. Account role assignment stays server-controlled.
+
+##### Employee onboarding for the prototype
+
+- Implemented direct account creation through **Add employee** in the Admin sidebar. The Admin enters the employee's name, unique email, and initial password. StoreStaffRequest validates the three fields and normalizes email casing. StaffService assigns the Staff role and hashes the initial password. StaffController renders the form and redirects back with a success notice.
+- The employee signs in with those credentials and may change the password through the existing Settings flow. An invitation email and a forced first-login password change are outside this prototype.
+- Keep the existing role permissions. The employee creation action is authorized by Laravel for Admin only. The standard employee form creates Staff accounts.
+- First Admin bootstrap is implemented in `php artisan app:create-admin`. It prompts for name, email, password, and password confirmation. Both password prompts are hidden. The command normalizes the email, validates the input, hashes the password, and creates the first Admin. It refuses to overwrite an existing account or create an additional Admin.
+- The separate users migration defaults existing and new users to Staff. The User model casts the role to UserRole and excludes it from mass assignment. To initialize a configured local database, run `php artisan migrate` followed by `php artisan app:create-admin`.
+- Before the refactor, the Auth and Settings feature suite ran on in-memory SQLite with a temporary application key. Sixteen tests passed, including login, logout, and password and profile operations. Seven page-rendering tests failed because Vite's build manifest was absent. The initial run had stopped at a missing application key. No permanent key or frontend dependency was installed during the review.
+- After the login refactor, 17 tests passed, including a new test that verifies a correct password is blocked on the sixth attempt after five failures. The same seven page-rendering tests remained blocked by the missing frontend build. Pint passed for the changed PHP files.
+- After the password refactor, all four focused Feature tests passed using in-memory SQLite and a temporary application key. The reset test verifies that the new password was saved and that reusing the token cannot change it again. The full Auth and Settings suite again reported 17 passed and the same seven page-rendering failures. Pint passed for this change.
+
 #### Stage 2 — Customers
 
-- Add the customer migration, model, factory, and focused seeder data.
-- Add a CustomerService for listing, filtering, finding, creating, updating, and archiving if archival is approved.
-- Add Form Requests and thin Inertia controller actions.
-- Add list, detail, and form pages.
-- Add feature tests for validation, search, persistence, and permissions.
+- The customers migration, Customer model, and CustomerFactory support the required name, optional non-unique contact details, and timestamps.
+- CustomerService handles paginated search, creation, and updates. Matching includes name, email, and phone. Search preserves the filter when moving between pages.
+- ListCustomersRequest and SaveCustomerRequest enforce the filter and customer field rules. A shared save request applies the same validation rules to both forms.
+- The Customers navigation entry opens Inertia pages for listing, viewing details, adding, and editing records. Laravel restricts the routes to authenticated Admin and Staff users. Both roles share the same records.
+- Feature tests cover search, pagination, validation, shared records, persistence, and unauthenticated access. Customer archival and deletion remain deferred. The customer-to-orders relationship is implemented in Stage 3.
 
-Completion signal: an authenticated user can manage customer records through the UI and tested Laravel behavior.
+Verification status: Laravel and its Inertia responses are tested. The browser build remains unverified because the frontend packages are incomplete in the local npm cache.
 
 #### Stage 3 — Orders and delayed-order behavior
 
-- Add order schema, status values, customer relationship, and factories.
-- Implement filtering and the delayed-order query in the service layer.
+- The orders migration and Order model are implemented. The model generates numbers as ORD- plus a ULID, and the database enforces uniqueness. OrderStatus defines pending, processing, shipped, delivered, and cancelled. New records default to pending.
+- Order belongs to Customer, and Customer has many orders. A required foreign key prevents orphan orders and deletion of customers with linked orders. The expected delivery datetime is required, and the actual delivery datetime is optional. The model casts both dates to immutable datetimes.
+- OrderService implements forward status transitions, cancellation, Riyadh-time input with UTC storage, and paginated overdue filters. A conditional status update rejects stale requests. OrderPolicy allows Staff to cancel only pending orders and Admin to cancel any active order.
+- The session-authenticated Laravel web routes expose JSON for listing (`GET /orders`), creating (`POST /orders`), and changing status (`PATCH /orders/{order}/status`). The listing accepts `overdue=all` and `overdue=this_week`. OrderResource returns delivery times in Riyadh. Keep the Laravel application timezone on UTC for reading stored datetimes.
+- Dedicated order Form Requests validate the customer ID, local date format (`YYYY-MM-DDTHH:mm`), status value, and filter parameters. Service rules check that the new deadline is in the future and that fulfillment transitions are valid. Python integration remains a separate stage.
+- The Orders sidebar entry opens an Inertia list with all orders and both overdue filters, status badges, Riyadh delivery times, and pagination. Staff and Admin can select a customer and create an order through the form. Order details link to the customer and expose only the server-provided next status and cancellation action, with a confirmation dialog for cancellation.
+- Inertia form submissions redirect to the order detail and show success or validation feedback. JSON callers retain the existing order workflow responses. Tests cover both response formats.
 - Add order list/detail pages with status and expected-delivery information.
 - Test status transitions, date boundaries, filters, and authorization.
 
@@ -399,7 +428,7 @@ Completion signal: API requests are validated, permission-checked, tested, and d
 
 - Final Admin and Staff capabilities.
 - Customer fields and uniqueness rules.
-- Order statuses, currency, and the precise overdue date boundary.
+- Order statuses and currency. The business timezone and weekly boundary are confirmed in the date rules below.
 - Whether records need soft deletion or archival.
 - Support-ticket assignment and priority rules.
 - Allowed document types, size limits, and storage visibility.
@@ -407,13 +436,55 @@ Completion signal: API requests are validated, permission-checked, tested, and d
 
 These are planning decisions, not implemented requirements. Resolve each only when its stage is near.
 
+### Stage 0 draft — permissions, customers, and orders
+
+The single-business workspace is confirmed. The following authorization and data rules are proposals for review before implementation.
+
+| Action | Admin | Staff |
+|---|---|---|
+| View, create, and edit shared customers and orders | Yes | Yes |
+| Advance an order through ordinary fulfillment statuses | Yes | Yes |
+| Cancel a pending order | Yes | Yes |
+| Cancel a processing or shipped order | Yes | No |
+| Manage employee accounts and roles | Yes | No |
+
+- Proposed employee onboarding: use the existing session authentication, with employee accounts provisioned by an admin and public self-registration disabled. Laravel policies enforce the actions listed above.
+- Proposed fulfillment: `pending` → `processing` → `shipped` → `delivered`. The user confirmed that Staff can move a `pending` order to `cancelled`. The draft gives Admin permission to cancel any active order. Set `delivered_at` on delivery. Treat `delivered` and `cancelled` as terminal.
+
+#### Proposed schema for the first business migrations
+
+| Table | Field | Type and rule |
+|---|---|---|
+| customers | id | Big integer primary key |
+| customers | name | Required string, up to 150 characters |
+| customers | email | Nullable string, up to 254 characters, validated when supplied |
+| customers | phone | Nullable string, up to 32 characters so international prefixes and leading zeroes can be stored |
+| customers | created_at, updated_at | Laravel timestamps |
+| orders | id | Big integer primary key |
+| orders | order_number | Required, unique string, generated by Laravel |
+| orders | customer_id | Required foreign key to customers.id. Restrict deleting a customer with linked orders. |
+| orders | status | String cast to a PHP backed enum, default pending |
+| orders | expected_delivery_at | Required datetime for the delivery promise |
+| orders | delivered_at | Nullable datetime, set by Laravel when the order reaches delivered |
+| orders | created_at, updated_at | Laravel timestamps |
+
+One customer can have many orders. Contact details are optional and can be shared by customers. The initial workflow tracks fulfillment. Order items, amounts, and currency will be designed with sales reporting. Customer archival and deletion actions remain open.
+
+#### Proposed date rules
+
+1. Confirmed by the user: use Asia/Riyadh as the business timezone and Monday as the start of the week. Interpret delivery times entered by employees in Asia/Riyadh, store timestamps in UTC, and convert them to Asia/Riyadh for display.
+2. A new order created through the normal workflow needs a delivery deadline later than the current time. An active order becomes overdue once its deadline is strictly earlier than the current time. Exactly at the deadline, it is still on time.
+3. Only pending, processing, and shipped orders appear in current overdue results. Derive overdue status at query time. Set delivered_at from the server clock in the same update that marks the order delivered.
+4. “Overdue this week” means currently overdue orders with an expected delivery time from Monday 00:00 inclusive to the following Monday 00:00 exclusive in the business timezone. Convert the two boundaries to UTC for the database query. Earlier overdue orders remain visible under “all overdue.” A delivered order that arrived after its deadline is a separate historical measure.
+5. Test permission checks and date boundaries using a fixed clock, including exactly at the deadline, the start and end of the week, and orders that were delivered, cancelled, or due the previous week.
+
 ### Current Laravel scaffold inspected on 2026-12-18
 
 - Laravel 12 with the generated authentication and settings routes/controllers.
 - Inertia 2, React 19, TypeScript 5, and Tailwind 4 dependencies.
 - Existing user model, default users/cache/jobs migrations, factories, seeders, and PHPUnit feature tests.
 - No business-domain models, services, resources, enums, or API routes are present yet.
-- Do not duplicate the generated authentication scaffold.
+- Refactor the generated authentication flows in place during Stage 1. The user explicitly requested aligning existing sections such as Auth with the project's usual coding style.
 
 ## Revised work order
 
@@ -432,4 +503,39 @@ These are planning decisions, not implemented requirements. Resolve each only wh
 - Created this durable project roadmap and progress file.
 - Confirmed a single shared business workspace for the first release. Employees share business records. Exact roles and permissions remain open.
 - Reviewed the reference backend pattern and the new Laravel scaffold. Added the staged Laravel backend plan to this file.
-- Current next task: settle the Stage 0 domain and permission decisions before creating business migrations. No business code has been started.
+- Linked the local Laravel repository to AgentFlow, merged the existing README history, and recorded the first successful push to `main` as confirmed by the user.
+- Drafted the Stage 0 permission matrix, Customer and Order fields, fulfillment statuses, and overdue rules.
+- Confirmed that Staff can cancel orders while they are pending.
+- Wrote the proposed Customers and Orders schema and date rules. Added the Auth and Settings review to Stage 1 at the user's request.
+- Confirmed UTC storage, Asia/Riyadh display and business date calculations, and Monday as the start of the business week.
+- Reviewed the existing Auth and Settings flows, documented the refactor plan, and recorded the pre-change test results.
+- Refactored login and its rate limiting into AuthService and verified the lockout behavior. No business-domain migrations have been added.
+- Refactored password recovery and password changes into Form Requests and PasswordService. Verified link requests, successful resets, single-use tokens, and authenticated password changes.
+
+### 2026-12-20
+
+- Moved profile persistence and the email verification reset rule into ProfileService. The user deferred changes to account deletion.
+- Both focused profile update tests passed with 10 assertions. The full Auth and Settings suite passed 17 tests, including the existing deletion tests, and had the same seven page-rendering failures due to the missing Vite manifest. Pint passed for the changed PHP files.
+- Confirmed direct employee account creation for the prototype. Admin sets the email and initial password, and Staff may change the password through Settings.
+- Added the users role migration, role casting, and the first Admin Artisan command. Four focused tests passed on in-memory SQLite. They cover Staff defaults, administrator creation and hashing, refusal of a second Admin or a duplicate email, and password mismatch.
+- Pint passed for the changed PHP files. The full PHPUnit suite reported eight page-rendering failures from the missing Vite manifest, including the Dashboard test. The migration and command were exercised on the test database. No administrator account was created in the development database.
+
+### 2026-12-21
+
+- Implemented Admin-only Staff creation and removed public registration from Laravel routes and the browser UI.
+- Seven focused Feature tests passed using in-memory SQLite. They cover Guest and Staff access restrictions, Admin form rendering through Inertia, Staff account creation and sign-in, email and password validation, and closed registration routes. The submitted role cannot grant Admin.
+- Pint passed for the PHP changes. The full PHPUnit run passed 29 of 36 tests. All seven failures were page-rendering tests caused by the absent Vite manifest. The frontend build could not run because Vite dependencies are absent from this checkout.
+- Added the customers migration and Customer model. The customers table is separate from users and has no authentication fields. The model accepts name, email, and phone. Orders and the customer-to-orders relationship will be added together.
+- Three customer persistence tests passed on in-memory SQLite. They cover name-only records, timestamps, shared contact details, preservation of phone formatting, and the database constraint against a missing name. Pint passed.
+- The full PHPUnit suite passed 32 of 39 tests. The same seven page-rendering tests failed because the Vite manifest is absent. The customers migration ran against the test database.
+- Completed the Customers listing, search and pagination, detail, creation, and update flows. Added CustomerFactory for test data and kept both write actions on the same save validation rules.
+- All eight customer tests passed on in-memory SQLite, and Pint passed. The full PHPUnit run passed 37 of 44 tests, with the same seven unrelated page-rendering failures due to the absent Vite manifest. The offline npm install could not finish because its cache lacks required packages. No dependencies were downloaded.
+- Added the orders table, Order model, five OrderStatus values, generated unique order numbers, and the customer-to-orders relationship.
+- All 13 order and customer tests passed on in-memory SQLite, including five order tests covering number generation and uniqueness, the default status, date casts, and foreign key protection. Pint passed.
+- The full PHPUnit suite passed 42 of 49 tests. The same seven page-rendering tests failed because the Vite manifest is absent. The new migration ran against the test database.
+- Implemented OrderService, Form Requests, OrderPolicy, and session-authenticated JSON routes for order creation, listing, and status changes.
+- All 20 order and customer tests passed on in-memory SQLite (214 assertions). Workflow tests cover Riyadh-to-UTC conversion, invalid transitions, role-based cancellation, stale updates, the strict overdue boundary, and the Monday start of the Riyadh week. Pint passed.
+- The full PHPUnit suite passed 49 of 56 tests. The same seven page-rendering tests failed because the Vite manifest is absent.
+- Added the React/Inertia order list, create form, and details with state changes and cancellation, and connected the overdue filters to OrderService. Kept the existing JSON endpoints compatible.
+- All 16 order tests passed on in-memory SQLite, including four Inertia page and form integration tests. The full PHPUnit suite passed 53 of 60 tests. The same seven page-rendering tests failed because the Vite manifest is absent. Pint and frontend TypeScript syntax transpilation passed. The browser build could not run because Vite dependencies are absent.
+- Current next task: design the Support Tickets model and workflow. Customer archival and deletion, and employee account deletion, remain deferred.
