@@ -1,6 +1,7 @@
 import { OrderDeliveryTime, OrderStatusBadge } from '@/components/order-details';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
+import { cn } from '@/lib/utils';
 import { type Order, type OrderOverdueFilter } from '@/types/orders';
 import { Head, Link } from '@inertiajs/react';
 
@@ -62,18 +63,22 @@ export default function OrderIndex({ orders, overdue }: OrdersProps) {
                         </thead>
                         <tbody>
                             {orders.data.map((order) => (
-                                <tr key={order.id} className="border-t align-top">
+                                <tr
+                                    key={order.id}
+                                    className={cn(
+                                        'border-t align-top',
+                                        order.is_overdue &&
+                                            'bg-red-500/5 [&>td]:border-y [&>td]:border-red-500/70 [&>td:first-child]:border-l [&>td:last-child]:border-r',
+                                    )}
+                                >
                                     <td className="px-3 py-3 md:px-4">
-                                        <Link
-                                            href={route('orders.show', order.id)}
-                                            className="font-medium break-all underline underline-offset-4"
-                                        >
+                                        <Link href={route('orders.show', order.id)} className="font-medium break-all underline underline-offset-4">
                                             {order.order_number}
                                         </Link>
                                         <p className="text-muted-foreground mt-1 text-xs break-words">{order.customer.name}</p>
                                     </td>
                                     <td className="px-3 py-3 md:px-4">
-                                        <OrderStatusBadge status={order.status} />
+                                        <OrderStatusBadge status={order.status} overdue={order.is_overdue} />
                                     </td>
                                     <td className="px-3 py-3 tabular-nums md:px-4">
                                         <OrderDeliveryTime value={order.expected_delivery_at} />

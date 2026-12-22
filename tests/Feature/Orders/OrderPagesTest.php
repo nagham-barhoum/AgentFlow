@@ -34,7 +34,7 @@ class OrderPagesTest extends TestCase
         $overdue = $customer->orders()->create(['expected_delivery_at' => '2030-01-06 21:00:00']);
         $customer->orders()->create(['expected_delivery_at' => '2030-01-10 12:00:00']);
 
-        $this->actingAs(User::factory()->create())
+        $pageResponse = $this->actingAs(User::factory()->create())
             ->get(route('orders.index', ['overdue' => 'this_week']))
             ->assertInertia(fn (Assert $page) => $page->component('orders/index')
                 ->where('overdue', 'this_week')
@@ -45,6 +45,7 @@ class OrderPagesTest extends TestCase
         $this->get(route('orders.index', ['overdue' => 'all']), [
             'Accept' => 'text/html, application/xhtml+xml',
             'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) $pageResponse->viewData('page')['version'],
             'X-Requested-With' => 'XMLHttpRequest',
         ])->assertOk()->assertHeader('X-Inertia', 'true')
             ->assertJsonPath('component', 'orders/index')

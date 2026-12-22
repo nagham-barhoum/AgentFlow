@@ -13,6 +13,7 @@ export interface Order {
     customer_id: number;
     customer: OrderCustomer;
     status: OrderStatus;
+    is_overdue: boolean;
     expected_delivery_at: string;
     delivered_at: string | null;
 }

@@ -18,6 +18,7 @@ class OrderResource extends JsonResource
             'customer_id' => $this->customer_id,
             'customer' => $this->whenLoaded('customer', fn (): array => $this->customer->only(['id', 'name'])),
             'status' => $this->status->value,
+            'is_overdue' => $this->resource->isOverdue(now('UTC')->startOfSecond()),
             'expected_delivery_at' => $this->expected_delivery_at->setTimezone(OrderService::BUSINESS_TIMEZONE)->toIso8601String(),
             'delivered_at' => $this->delivered_at?->setTimezone(OrderService::BUSINESS_TIMEZONE)->toIso8601String(),
         ];

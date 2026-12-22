@@ -23,4 +23,10 @@ class Customer extends Model
     {
         return $this->hasMany(Order::class);
     }
+
+    /** @return HasMany<SupportTicket, $this> */
+    public function supportTickets(): HasMany
+    {
+        return $this->hasMany(SupportTicket::class);
+    }
 }

@@ -25,5 +25,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('create-staff', fn (User $user): bool => $user->role === UserRole::Admin);
         Gate::define('access-customers', fn (User $user): bool => in_array($user->role, [UserRole::Admin, UserRole::Staff], true));
         Gate::define('access-orders', fn (User $user): bool => in_array($user->role, [UserRole::Admin, UserRole::Staff], true));
+        Gate::define('access-support-tickets', fn (User $user): bool => in_array($user->role, [UserRole::Admin, UserRole::Staff], true));
     }
 }

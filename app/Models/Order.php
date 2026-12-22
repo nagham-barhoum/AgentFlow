@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -32,6 +33,11 @@ class Order extends Model
             'expected_delivery_at' => 'immutable_datetime',
             'delivered_at' => 'immutable_datetime',
         ];
+    }
+
+    public function isOverdue(CarbonInterface $asOf): bool
+    {
+        return $this->status->next() !== null && $this->expected_delivery_at->lt($asOf);
     }
 
     /** @return BelongsTo<Customer, $this> */

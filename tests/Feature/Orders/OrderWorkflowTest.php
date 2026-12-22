@@ -134,16 +134,24 @@ class OrderWorkflowTest extends TestCase
         $earlierWeek = $this->orderDueAt('2030-01-06 20:59:59');
         $firstInWeek = $this->orderDueAt('2030-01-06 21:00:00', OrderStatus::Processing);
         $latestOverdue = $this->orderDueAt('2030-01-09 11:59:59', OrderStatus::Shipped);
-        $this->orderDueAt('2030-01-09 12:00:00');
+        $dueNow = $this->orderDueAt('2030-01-09 12:00:00');
         $this->orderDueAt('2030-01-13 21:00:00');
-        $this->orderDueAt('2030-01-08 12:00:00', OrderStatus::Delivered);
-        $this->orderDueAt('2030-01-08 12:00:00', OrderStatus::Cancelled);
+        $delivered = $this->orderDueAt('2030-01-08 12:00:00', OrderStatus::Delivered);
+        $cancelled = $this->orderDueAt('2030-01-08 12:00:00', OrderStatus::Cancelled);
 
         $all = $this->getJson(route('orders.index', ['overdue' => 'all']))->assertOk();
         $week = $this->getJson(route('orders.index', ['overdue' => 'this_week']))->assertOk();
 
         $this->assertSame([$earlierWeek->id, $firstInWeek->id, $latestOverdue->id], array_column($all->json('data'), 'id'));
         $this->assertSame([$firstInWeek->id, $latestOverdue->id], array_column($week->json('data'), 'id'));
+
+        $unfiltered = $this->getJson(route('orders.index'))->assertOk();
+        $overdueFlags = array_column($unfiltered->json('data'), 'is_overdue', 'id');
+        $this->assertTrue($overdueFlags[$latestOverdue->id]);
+        $this->assertFalse($overdueFlags[$dueNow->id]);
+        $this->assertFalse($overdueFlags[$delivered->id]);
+        $this->assertFalse($overdueFlags[$cancelled->id]);
+
         $this->getJson(route('orders.index', ['overdue' => 'invalid']))->assertUnprocessable()->assertJsonValidationErrors('overdue');
     }
 

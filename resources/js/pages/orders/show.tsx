@@ -3,6 +3,7 @@ import { OrderDeliveryTime, OrderStatusBadge } from '@/components/order-details'
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
+import { cn } from '@/lib/utils';
 import { type Order, type OrderStatus } from '@/types/orders';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
@@ -34,19 +35,24 @@ export default function ShowOrder({ order, nextStatus, canCancel, status }: Orde
     }
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Orders', href: listUrl }, { title: order.order_number, href: route('orders.show', order.id) }]}>
+        <AppLayout
+            breadcrumbs={[
+                { title: 'Orders', href: listUrl },
+                { title: order.order_number, href: route('orders.show', order.id) },
+            ]}
+        >
             <Head title={order.order_number} />
             <section className="space-y-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-start gap-3">
                     <h1 className="text-xl font-semibold break-all">{order.order_number}</h1>
-                    <OrderStatusBadge status={order.status} />
+                    <OrderStatusBadge status={order.status} overdue={order.is_overdue} />
                 </div>
                 {status && (
                     <p role="status" className="text-sm font-medium">
                         {status}
                     </p>
                 )}
-                <dl className="grid max-w-2xl gap-4 rounded-lg border p-4 text-sm sm:grid-cols-3">
+                <dl className={cn('grid max-w-2xl gap-4 rounded-lg border p-4 text-sm sm:grid-cols-3', order.is_overdue && 'border-red-500/70')}>
                     <div className="space-y-1">
                         <dt className="text-muted-foreground">Customer</dt>
                         <dd className="break-words">

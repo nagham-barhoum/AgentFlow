@@ -5,7 +5,11 @@ const statusDisplay: Record<OrderStatus, { label: string; variant: BadgeProps['v
     pending: { label: 'Pending', variant: 'outline' },
     processing: { label: 'Processing', variant: 'secondary' },
     shipped: { label: 'Shipped', variant: 'default' },
-    delivered: { label: 'Delivered', variant: 'outline', className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300' },
+    delivered: {
+        label: 'Delivered',
+        variant: 'outline',
+        className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
+    },
     cancelled: { label: 'Cancelled', variant: 'destructive' },
 };
 
@@ -15,13 +19,16 @@ const riyadhDateTime = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Riyadh',
 });
 
-export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+export function OrderStatusBadge({ status, overdue = false }: { status: OrderStatus; overdue?: boolean }) {
     const { label, variant, className } = statusDisplay[status];
 
     return (
-        <Badge variant={variant} className={className}>
-            {label}
-        </Badge>
+        <div className="flex flex-wrap gap-1">
+            <Badge variant={variant} className={className}>
+                {label}
+            </Badge>
+            {overdue && <Badge variant="destructive">Overdue</Badge>}
+        </div>
     );
 }
 
