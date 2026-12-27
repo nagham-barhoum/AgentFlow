@@ -44,6 +44,13 @@ class SupportTicketController extends Controller
     {
         return Inertia::render('support-tickets/show', [
             'ticket' => (new SupportTicketResource($supportTicket->load('customer:id,name')))->resolve($request),
+            'entries' => $supportTicket->entries()->with('author:id,name')->get()->map(fn ($entry) => [
+                'id' => $entry->id,
+                'type' => $entry->type,
+                'body' => $entry->body,
+                'author' => $entry->author?->name,
+                'created_at' => $entry->created_at->utc()->toIso8601String(),
+            ]),
             'nextStatus' => $supportTicket->status->next()->value,
             'status' => $request->session()->get('status'),
         ]);
@@ -60,12 +67,24 @@ class SupportTicketController extends Controller
         return to_route('support-tickets.show', $ticket)->with('status', __('Ticket created.'));
     }
 
+    public function comment(Request $request, SupportTicket $supportTicket): RedirectResponse
+    {
+        $data = $request->validate(['body' => ['required', 'string', 'max:5000']]);
+        $supportTicket->entries()->create([
+            'type' => 'comment',
+            'body' => $data['body'],
+            'user_id' => $request->user()->id,
+        ]);
+
+        return to_route('support-tickets.show', $supportTicket)->with('status', __('Internal comment added.'));
+    }
+
     public function updateStatus(UpdateSupportTicketStatusRequest $request, SupportTicket $supportTicket): SupportTicketResource|RedirectResponse
     {
         $target = SupportTicketStatus::from($request->validated('status'));
 
         try {
-            $ticket = $this->supportTicketService->changeStatus($supportTicket, $target);
+            $ticket = $this->supportTicketService->changeStatus($supportTicket, $target, $request->user(), $request->validated('resolution'));
         } catch (ConflictHttpException $exception) {
             if ($request->expectsJson()) {
                 throw $exception;

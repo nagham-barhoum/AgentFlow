@@ -3,7 +3,10 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use App\Support\BusinessTime;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -33,6 +36,17 @@ class Order extends Model
             'expected_delivery_at' => 'immutable_datetime',
             'delivered_at' => 'immutable_datetime',
         ];
+    }
+
+    public function scopeOverdue(Builder $query, CarbonImmutable $asOf): Builder
+    {
+        return $query->whereIn('status', OrderStatus::activeValues())
+            ->where('expected_delivery_at', '<', $asOf->utc());
+    }
+
+    public function scopeOverdueThisWeek(Builder $query, CarbonImmutable $asOf): Builder
+    {
+        return $query->overdue($asOf)->where('expected_delivery_at', '>=', BusinessTime::weekStart($asOf));
     }
 
     public function isOverdue(CarbonInterface $asOf): bool

@@ -5,8 +5,8 @@ namespace App\Services;
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\User;
+use App\Support\BusinessTime;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -14,7 +14,7 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class OrderService
 {
-    public const BUSINESS_TIMEZONE = 'Asia/Riyadh';
+    public const BUSINESS_TIMEZONE = BusinessTime::ZONE;
 
     /** @return LengthAwarePaginator<int, Order> */
     public function paginate(?string $overdue, ?int $page): LengthAwarePaginator
@@ -22,16 +22,11 @@ class OrderService
         $query = Order::query()->with('customer:id,name');
 
         if ($overdue !== null) {
-            $now = CarbonImmutable::now('UTC');
-
-            $query->whereIn('status', OrderStatus::activeValues())
-                ->where('expected_delivery_at', '<', $now);
-
+            $now = CarbonImmutable::now('UTC')->startOfSecond();
             if ($overdue === 'this_week') {
-                $weekStart = $now->setTimezone(self::BUSINESS_TIMEZONE)->startOfWeek(CarbonInterface::MONDAY);
-
-                $query->where('expected_delivery_at', '>=', $weekStart->utc())
-                    ->where('expected_delivery_at', '<', $weekStart->addWeek()->utc());
+                $query->overdueThisWeek($now);
+            } else {
+                $query->overdue($now);
             }
         }
 

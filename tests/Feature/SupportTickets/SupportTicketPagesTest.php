@@ -98,7 +98,7 @@ class SupportTicketPagesTest extends TestCase
             ->assertStatus(303)->assertRedirect($details);
 
         $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
-        $this->patch($statusRoute, ['status' => 'resolved'], $inertia)
+        $this->patch($statusRoute, ['status' => 'resolved', 'resolution' => 'Fixed'], $inertia)
             ->assertStatus(303)->assertRedirect($details)->assertSessionHas('status', __('Ticket resolved.'));
 
         $this->get($details)->assertInertia(fn (Assert $page) => $page
@@ -111,6 +111,7 @@ class SupportTicketPagesTest extends TestCase
 
         $this->get($details)->assertInertia(fn (Assert $page) => $page
             ->where('ticket.status', 'open')
+            ->where('entries.0.body', 'Fixed')
             ->where('ticket.resolved_at', null)
             ->where('nextStatus', 'in_progress'));
     }

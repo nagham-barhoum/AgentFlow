@@ -4,8 +4,10 @@ namespace App\Models;
 
 use App\Enums\SupportTicketPriority;
 use App\Enums\SupportTicketStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class SupportTicket extends Model
@@ -36,6 +38,26 @@ class SupportTicket extends Model
             'priority' => SupportTicketPriority::class,
             'resolved_at' => 'immutable_datetime',
         ];
+    }
+
+    public function scopeUnresolved(Builder $query): Builder
+    {
+        return $query->whereIn('status', [SupportTicketStatus::Open->value, SupportTicketStatus::InProgress->value]);
+    }
+
+    public function scopeResolved(Builder $query): Builder
+    {
+        return $query->where('status', SupportTicketStatus::Resolved->value);
+    }
+
+    public function scopeHighPriority(Builder $query): Builder
+    {
+        return $query->where('priority', SupportTicketPriority::High->value);
+    }
+
+    public function entries(): HasMany
+    {
+        return $this->hasMany(SupportTicketEntry::class)->orderBy('id');
     }
 
     /** @return BelongsTo<Customer, $this> */

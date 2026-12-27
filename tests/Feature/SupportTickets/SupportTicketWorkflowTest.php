@@ -93,7 +93,7 @@ class SupportTicketWorkflowTest extends TestCase
         $this->actingAs($staff)->patchJson($url, ['status' => 'in_progress'])
             ->assertOk()->assertJsonPath('data.resolved_at', null);
 
-        $this->actingAs($admin)->patchJson($url, ['status' => 'resolved', 'resolved_at' => '2000-01-01T10:00:00Z'])
+        $this->actingAs($admin)->patchJson($url, ['status' => 'resolved', 'resolution' => 'First fix', 'resolved_at' => '2000-01-01T10:00:00Z'])
             ->assertOk()
             ->assertJsonPath('data.status', 'resolved')
             ->assertJsonPath('data.resolved_at', '2030-01-09T12:00:00+00:00');
@@ -102,6 +102,37 @@ class SupportTicketWorkflowTest extends TestCase
         $this->actingAs($staff)->patchJson($url, ['status' => 'open'])
             ->assertOk()->assertJsonPath('data.status', 'open')->assertJsonPath('data.resolved_at', null);
         $this->assertNull($ticket->refresh()->resolved_at);
+        $this->patchJson($url, ['status' => 'in_progress'])->assertOk();
+        $this->patchJson($url, ['status' => 'resolved', 'resolution' => 'Second fix'])->assertOk();
+        $entries = $ticket->entries()->where('type', 'resolution')->get();
+        $this->assertSame(['First fix', 'Second fix'], $entries->pluck('body')->all());
+        $this->assertSame([$admin->id, $staff->id], $entries->pluck('user_id')->all());
+    }
+
+    public function test_resolution_is_required_before_resolving(): void
+    {
+        $ticket = $this->createTicket();
+        $url = route('support-tickets.status.update', $ticket);
+        $this->actingAs(User::factory()->create())->patchJson($url, ['status' => 'in_progress'])->assertOk();
+        foreach ([null, '   ', str_repeat('a', 5001)] as $text) {
+            $this->patchJson($url, ['status' => 'resolved', 'resolution' => $text])->assertJsonValidationErrors('resolution');
+        }
+        $this->assertSame(SupportTicketStatus::InProgress, $ticket->refresh()->status);
+        $this->assertCount(0, $ticket->entries);
+    }
+
+    public function test_internal_comments_are_attributed_to_authenticated_employees(): void
+    {
+        $ticket = $this->createTicket();
+        $url = route('support-tickets.comments.store', $ticket);
+        $this->postJson($url, ['body' => 'Guest'])->assertUnauthorized();
+        foreach ([UserRole::Staff, UserRole::Admin] as $role) {
+            $actor = User::factory()->create(['role' => $role]);
+            $this->actingAs($actor)->postJson($url, ['body' => '   '])->assertJsonValidationErrors('body');
+            $this->post($url, ['body' => 'Checked', 'user_id' => 999, 'type' => 'resolution'])->assertRedirect(route('support-tickets.show', $ticket));
+            $this->assertDatabaseHas('support_ticket_entries', ['support_ticket_id' => $ticket->id, 'type' => 'comment', 'user_id' => $actor->id, 'body' => 'Checked']);
+        }
+        $this->assertCount(2, $ticket->entries);
     }
 
     public function test_invalid_statuses_and_skipped_transitions_do_not_change_the_ticket(): void
@@ -111,7 +142,7 @@ class SupportTicketWorkflowTest extends TestCase
         $this->actingAs(User::factory()->create());
 
         foreach (['closed', 'open', 'resolved'] as $status) {
-            $this->patchJson($url, ['status' => $status])
+            $this->patchJson($url, ['status' => $status, 'resolution' => 'Test'])
                 ->assertUnprocessable()->assertJsonValidationErrors('status');
         }
 
@@ -122,12 +153,13 @@ class SupportTicketWorkflowTest extends TestCase
     public function test_status_changes_cannot_overwrite_a_different_current_status(): void
     {
         $ticket = $this->createTicket();
+        $actor = User::factory()->create();
         $service = app(SupportTicketService::class);
-        $service->changeStatus($ticket->fresh(), SupportTicketStatus::InProgress);
+        $service->changeStatus($ticket->fresh(), SupportTicketStatus::InProgress, $actor);
 
         $this->expectException(ConflictHttpException::class);
 
-        $service->changeStatus($ticket, SupportTicketStatus::InProgress);
+        $service->changeStatus($ticket, SupportTicketStatus::InProgress, $actor);
     }
 
     private function createTicket(): SupportTicket

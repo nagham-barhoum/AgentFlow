@@ -1,6 +1,6 @@
 # AI Business Assistant — Project Roadmap and Progress
 
-Last updated: 2026-12-21
+Last updated: 2026-12-27
 Timezone: Asia/Riyadh
 Project directory: D:\Work\ai agent\ai-business-assistant
 
@@ -268,7 +268,9 @@ These are time-specific observations. Recheck disk space or model details only i
 ### Current implementation status
 
 - Laravel starter project created and dependencies downloaded, per user report.
-- No customer, order, ticket, document, or report business modules are recorded as implemented yet.
+- Admin/Staff access, customers, orders with overdue filters, tickets with internal comments and resolution history, and private versioned PDF documents are implemented. The user confirmed the document UI through archive and restore.
+- Stage 6 dashboard implemented and verified in Edge using the local MySQL workspace. Shared scopes, demo seed, reports, cards, charts and action lists are in place.
+- Stage 7 remains open. Current session-based JSON responses are not a Python integration contract. Proposed first read-only tool: overdue orders. Define service authentication, caller context, authorization, response fields and tests before Python reads business data.
 - No Python AI service or Agent is recorded as implemented.
 - No local model terminal conversation or Python API test is recorded as complete.
 
@@ -419,8 +421,7 @@ Completion signal: staff can manage tickets and tests cover permissions and stat
 
 #### Stage 5 — Documents
 
-- Define supported file types, size limits, storage visibility, and metadata.
-- Add upload metadata and authorized file operations.
+- Implemented private PDF storage (10 MiB maximum), metadata, version history, authorized preview/download, archive and restore. See the progress log for tests.
 - Leave PDF text extraction, chunking, embeddings, and ChromaDB to the Python/RAG stage unless a Laravel responsibility is needed for storage security.
 
 Completion signal: authorized users can upload and list permitted documents, with validation and storage tests.
@@ -432,6 +433,34 @@ Completion signal: authorized users can upload and list permitted documents, wit
 - Add tests for report values using seeded datasets.
 
 Completion signal: dashboard summaries match underlying test records.
+
+##### Dashboard v1 metric definitions
+
+Use one server clock reading per response (as_of in UTC), displayed in Asia/Riyadh. Admin and Staff see the same shared workspace. Count business records, not joined rows or paginated results. Laravel owns the calculations for Inertia and future tools. All totals are current snapshots across all records unless a period is explicitly stated. No global date filter in v1. Compute calendar boundaries in Riyadh, convert to UTC for comparisons. Include the period start and exclude the next period start. Exclude future events from period-to-date counts.
+
+| Primary card | Calculation | Secondary value |
+|---|---|---|
+| Customers | Count customers, including those without orders. Shared contact details do not merge records. | New this month by created_at from local day 1 at 00:00 through as_of. |
+| Orders | All orders, including delivered and cancelled. | Created this week by created_at from Monday 00:00 through as_of, regardless of current status. |
+| Overdue orders | Active status (pending, processing, shipped) and expected_delivery_at strictly before as_of. Reuse the order list query rules. | Of those, deadlines since Monday 00:00 this week. Never use created_at for this subset. |
+| Unresolved tickets | Open plus in_progress. Reopened tickets count once as open. | High priority among unresolved tickets only. |
+| Resolved tickets | Currently resolved tickets, once per ticket regardless of resolution entries. | Mean elapsed hours to latest resolution as defined below. |
+| Active documents | Active document records, not file versions. | Archived document count, separate from active. |
+
+- Average hours to latest resolution: for currently resolved tickets with created_at <= resolved_at <= as_of, sum elapsed UTC seconds, divide by the number of eligible tickets and by 3600. Round only the final display to one decimal. Include weekends and time between resolution and reopening. Exclude missing or inconsistent dates from the average only. No eligible tickets gives null (display an em dash). A genuine zero duration is 0.0.
+- Breakdowns: all orders by current status (including delivered and cancelled), all tickets by current status, unresolved tickets by priority (low, normal, high), and active documents by category. Show zeros for empty groups. Total tickets = unresolved + resolved. Total documents = active + archived. Show the order status and unresolved priority charts first.
+- Action lists: up to five overdue orders by earliest expected_delivery_at, and up to five unresolved high-priority tickets by earliest created_at. Tie-break by ascending ID. Link to details. Totals always include all matches.
+- Historical late deliveries, counts of resolution events, revenue and comparisons against earlier periods are outside this snapshot.
+
+##### Acceptance examples for future tests
+
+Freeze as_of at Monday 2026-12-28 12:00 Riyadh (09:00 UTC). Monday and month start boundaries are 2026-12-27 21:00 UTC and 2026-11-30 21:00 UTC respectively.
+
+1. Two customers created one second before and exactly at month start give 2 total and 1 new.
+2. Three active orders due Sunday 23:59, Monday 00:00 and Monday 12:00 local, plus one delivered and one cancelled with past deadlines, give 5 total, 2 overdue and 1 overdue this week. Compare against both order list filters.
+3. Two resolved tickets with elapsed times of 2 and 6 hours (the latter resolved twice), a high-priority reopened ticket and a normal in-progress ticket give 4 total, 2 unresolved, 1 high unresolved, 2 resolved and 4.0 hours average.
+4. One active document with two versions plus one archived document gives 1 active and 1 archived. Restoring it gives 2 active and 0 archived.
+5. Empty workspace gives zero counts, null mean and empty lists. Six matching rows give a count of 6 and five list entries.
 
 #### Stage 7 — Python-facing business API contract
 
@@ -449,7 +478,6 @@ Completion signal: API requests are validated, permission-checked, tested, and d
 - Order statuses and currency. The business timezone and weekly boundary are confirmed in the date rules below.
 - Whether records need soft deletion or archival.
 - Support-ticket assignment and priority rules.
-- Allowed document types, size limits, and storage visibility.
 - Authentication method for the future Python-to-Laravel request path.
 
 These are planning decisions, not implemented requirements. Resolve each only when its stage is near.
@@ -571,4 +599,43 @@ One customer can have many orders. Contact details are optional and can be share
 - Implemented ticket creation, status changes, and reopening through protected Laravel routes, dedicated Form Requests, and SupportTicketService. All 12 ticket tests passed. The full PHPUnit suite passed all 72 tests (533 assertions) on in-memory SQLite. Pint passed.
 - Added Support Tickets navigation, a paginated list, a customer-linked creation form, and a detail page with Start working, Resolve ticket, and Reopen ticket actions.
 - The Vite build, Pint, and scoped frontend lint and formatting checks passed. The full PHPUnit suite passed all 76 tests (632 assertions) on in-memory SQLite, including four new Inertia integration tests. The project-wide TypeScript check still reports the three existing errors in login, password reset, and welcome.
-- Current next task: verify the full ticket flow in the browser against the user's MySQL database, then plan Documents. Apply the ticket migration to MySQL if it is still pending.
+- The user subsequently confirmed trying Support Tickets through the UI.
+
+### 2026-12-26
+
+- Added an internal timeline for Admin and Staff in ticket details. Comments and resolutions share support_ticket_entries with server-assigned authors and timestamps. No customer accounts or messaging.
+- Resolving requires a nonblank resolution (5000 characters maximum). The status update and new resolution are atomic. Reopening clears the current resolved_at and preserves all entries. No historical text was inferred for legacy tickets.
+- Applied the entries migration to local MySQL. Vite build passed. PHPUnit passed 78 tests (659 assertions) using in-memory SQLite, including 18 ticket tests.
+- User confirmed the ticket changes work in the browser.
+- Documents step 1 complete. Added documents and document_versions, DocumentStatus and DocumentCategory, creator/uploader relations and inverse User relations. Defaults are active and general. The highest version_number per document is current. File paths are unique and version numbers are unique within each document.
+- Archiving preserves history. Use active() to exclude archived documents from future retrieval. Employee deletion clears attribution without deleting records. Documents with versions cannot be hard deleted.
+- Both migrations applied on local MySQL. Pint passed. Full PHPUnit on in-memory SQLite passed 84 tests (676 assertions), including six document persistence tests.
+- Documents step 2 complete. Authenticated POST /documents (documents.store) uses DocumentPolicy and StoreDocumentRequest. Admin supplies title, file, optional description and category. Requires PDF extension, detected application/pdf and at most 10240 KiB.
+- DocumentService writes a UUID file under storage/app/private/documents on the local disk. Document and version 1 share a DB transaction. Failure triggers file cleanup. No upload to the development database during testing.
+- Pint passed. All 90 tests (726 assertions) passed on in-memory SQLite with isolated upload storage. Six upload tests include a real PDF fixture, disguised text, permissions, duplicate names, and simulated disk and database failures.
+- Documents step 3 complete. Admin and Staff can GET /documents (documents.index, JSON). All statuses by default. Optional search matches literal title substrings, category and status use enum values. Newest first, 15 per page, validated filters persist in pagination links. Eager-loaded current_version metadata excludes private paths.
+- Six new listing tests. Full PHPUnit passed 96 tests (756 assertions) on in-memory SQLite.
+- Documents step 4 complete. GET /documents/{document}/preview and /download require authentication and DocumentPolicy::view. Admin and Staff may read active and archived documents. Both routes stream the highest-numbered version from private local storage using the original filename, inline or attachment, with private/no-store caching and nosniff. Missing document, version or current file returns 404 without fallback.
+- Five new feature tests cover both roles, guest redirects, real PDF content, Arabic filenames, archived documents and missing files. PHPUnit passed 101 tests (809 assertions) using SQLite in memory and isolated storage. Browser UI remains pending.
+- Documents step 5 complete. Admin-only POST /documents/{document}/versions accepts file (same PDF rules, 10 MiB) and optional change_notes (5000 characters). Restore archived documents first. Shared private upload and cleanup logic. Lock parent before reading status and max version, then insert max + 1 in the transaction. Existing preview/download links serve the latest version.
+- Six new tests. PHPUnit passed 107 tests (849 assertions) on in-memory SQLite. Two concurrent PHP workers using isolated MySQL table copies and test storage produced versions 2 and 3 from version 1. Temporary tables and files removed.
+- Documents step 6 complete. Admin-only PATCH /documents/{document}/status accepts active or archived. Uses the same document row lock as version uploads. Repeating the current status leaves updated_at unchanged. Archived records remain readable, are excluded by active(), and reject uploads until restored. Files and version history are retained.
+- Five status tests added. Full PHPUnit passed 112 tests (895 assertions) on in-memory SQLite. A temporary MySQL table confirmed active counts of 0 after archive and 1 after restore.
+- Documents UI step 1 complete. Sidebar and Inertia documents/index share GET /documents with the existing JSON resource. Title, category and status filters, reset, result count, pagination, status, current version, PDF name and size, preview and download links. No upload or detail UI yet.
+- Three Inertia tests added. PHPUnit passed 115 tests (940 assertions) on in-memory SQLite. Vite build and scoped frontend lint passed. Project-wide TypeScript still reports the three known issues in login, reset-password and welcome. Browser interaction not verified.
+- Documents UI step 2 complete. Admin-only GET /documents/create and Upload document action on index. Form uses server categories and size limit, General by default, optional description, client PDF checks, progress and field errors. Successful Inertia upload redirects to unfiltered index with confirmation.
+- Three Inertia tests added. PHPUnit passed 118 tests (993 assertions) with SQLite in memory and isolated file storage. Vite build, scoped ESLint and Pint passed. Same three unrelated TypeScript issues. User confirmed the upload flow works in the browser.
+- Documents UI step 3 complete. Clicking a title opens GET /documents/{document} for Admin and Staff. Shows description, creator, category, status and descending version history with current badge, uploader, Riyadh timestamps, size and notes. Scoped preview/download URLs serve individual versions without changing the latest version. Private paths are omitted.
+- Five new feature tests. PHPUnit passed 123 tests (1055 assertions) using in-memory SQLite and isolated files. Vite build, scoped ESLint and Pint passed. Same three TypeScript issues outside Documents. User confirmed the details and version history work in the browser.
+- Documents UI step 4 complete. Active document details offer admins an inline Upload new version form with optional change notes. Shared PDF picker and progress display with initial upload. Success returns to updated history and shows confirmation.
+- Three Inertia tests added. PHPUnit passed 126 tests (1116 assertions) on in-memory SQLite with isolated files. Vite build, scoped ESLint and Pint passed. Same three TypeScript issues outside Documents. User confirmed the new version UI works in the browser.
+
+### 2026-12-27
+
+- Documents UI step 5 complete. Admins can confirm archive or restore on the details page. Archived documents remain readable and show a notice. Upload controls return on restore. Staff retain read-only access. The status action is hidden while editing an upload.
+- Two Inertia tests added. PHPUnit passed 128 tests (1196 assertions) on in-memory SQLite. Vite build, scoped ESLint and Pint passed. Existing TypeScript errors remain in login, reset-password and welcome. User confirmed archive and restore work in the browser. Roadmap reviewed. Stage 6 dashboard metrics and calculation examples drafted. No report queries or UI implemented yet.
+- Stage 6 demo data complete. DemoDataSeeder is opt-in (php artisan db:seed --class=DemoDataSeeder on an isolated local database only). Not called by DatabaseSeeder. The transaction skips when the demo staff email or demo customer domain already exists. It creates a Staff author with a random password, no admin, and no document files. Do not mix demo data into real reporting.
+- Generated ignored database/dashboard-demo.sqlite for local report queries. The normal MySQL workspace and .env remain unchanged. At creation: 50 customers, 200 orders (40 overdue), 80 tickets (45 resolved, 35 unresolved including 12 high), 150 comments and 50 resolutions (3 resolved twice, 2 reopened). Mean latest resolution duration is 8 hours. Dates are relative to the seed clock, so live counts change over time.
+- Fixed clock test Monday 2026-12-28 12:00 Riyadh: 12 overdue this week, 12 new orders this week. Repeat-run test preserves existing and edited data. Pint and full PHPUnit passed (130 tests, 1223 assertions).
+- User requested seeding the existing local MySQL business-assistant workspace. Added 50 customers, 200 orders, 80 tickets, 200 entries and one Demo Support staff author. MySQL now includes demo data in reports. No changes to existing documents or .env.
+- Added BusinessTime, shared order and ticket scopes, DashboardService and controller, six React cards, order and priority charts and two linked top-five queues. Verified in Edge at /dashboard: 52 customers, 203 orders, 42 overdue (22 this week, matching OrderService), 35 unresolved, 47 resolved, 1 active and 1 archived document. Counts change with time. Full PHPUnit passed 132 tests (1276 assertions), Vite build passed. Existing TypeScript errors in login, reset-password, welcome remain. Next: review additional report breakdowns and Stage 7 integration contract.
